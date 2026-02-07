@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>The Big Man's Kanban Board</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'big-man-gray': '#4d4d4d',
+                        'big-man-blue': '#0079bf',
+                        'big-man-green': '#36b37e',
+                        'big-man-orange': '#ff9800',
+                        'big-man-red': '#ff5630'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .card-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            display: none;
+            z-index: 1000;
+        }
+        .card-modal-content {
+            background: white;
+            width: 500px;
+            margin: 100px auto;
+            padding: 20px;
+            border-radius: 8px;
+        }
+        .tag {
+            display: inline-block;
+            background-color: #e0e0e0;
+            border-radius: 4px;
+            padding: 2px 6px;
+            margin-right: 4px;
+            margin-bottom: 4px;
+            font-size: 0.75rem;
+        }
+        .dragging {
+            opacity: 0.5;
+            cursor: grabbing;
+        }
+        .column-container {
+            min-height: 500px;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-900 font-sans">
+    <div class="container mx-auto px-4 py-8">
+        <div class="flex justify-between items-center mb-6">
+            <h1 class="text-3xl font-bold text-big-man-gray">🏴 The Big Man's Kanban Board</h1>
+            <button id="addCardButton" class="bg-big-man-blue text-white py-2 px-4 rounded">+ Add Card</button>
+        </div>
+        
+        <div class="grid grid-cols-4 gap-4">
+            <div id="backlog" class="column-container bg-gray-200 rounded-lg p-4">
+                <h2 class="text-xl font-semibold mb-4 text-big-man-gray border-b-2 border-big-man-gray pb-2">Backlog 📋</h2>
+                <div class="card-container space-y-4 min-h-[400px]" ondrop="drop(event)" ondragover="allowDrop(event)"></div>
+            </div>
+            
+            <div id="todo" class="column-container bg-gray-200 rounded-lg p-4">
+                <h2 class="text-xl font-semibold mb-4 text-big-man-gray border-b-2 border-big-man-gray pb-2">To Do 📝</h2>
+                <div class="card-container space-y-4 min-h-[400px]" ondrop="drop(event)" ondragover="allowDrop(event)"></div>
+            </div>
+            
+            <div id="in-progress" class="column-container bg-gray-200 rounded-lg p-4">
+                <h2 class="text-xl font-semibold mb-4 text-big-man-gray border-b-2 border-big-man-gray pb-2">In Progress 🚧</h2>
+                <div class="card-container space-y-4 min-h-[400px]" ondrop="drop(event)" ondragover="allowDrop(event)"></div>
+            </div>
+            
+            <div id="done" class="column-container bg-gray-200 rounded-lg p-4">
+                <h2 class="text-xl font-semibold mb-4 text-big-man-gray border-b-2 border-big-man-gray pb-2">Done ✅</h2>
+                <div class="card-container space-y-4 min-h-[400px]" ondrop="drop(event)" ondragover="allowDrop(event)"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Card Modal -->
+    <div id="cardModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+        <div class="bg-white p-6 rounded-lg w-96 max-h-[90vh] overflow-y-auto">
+            <h3 id="modalTitle" class="text-2xl font-bold mb-4">Edit Card</h3>
+            <input type="hidden" id="cardIdInput">
+            <input type="hidden" id="cardCurrentColumn">
+            
+            <div class="mb-4">
+                <label class="block text-gray-700 text-sm font-bold mb-2" for="cardTitleInput">
+                    Title
+                </label>
+                <input type="text" id="cardTitleInput" placeholder="Card Title" 
+                    class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline">
+            </div>
+            
+            <div class="mb-4">
+                <label class="block text-gray-700 text-sm font-bold mb-2" for="cardDescriptionInput">
+                    Description
+                </label>
+                <textarea id="cardDescriptionInput" placeholder="Card Description" 
+                    class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
+                    rows="4"></textarea>
+            </div>
+            
+            <div class="mb-4">
+                <label class="block text-gray-700 text-sm font-bold mb-2" for="cardPriorityInput">
+                    Priority
+                </label>
+                <select id="cardPriorityInput" 
+                    class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline">
+                    <option value="low">Low Priority</option>
+                    <option value="medium" selected>Medium Priority</option>
+                    <option value="high">High Priority</option>
+                </select>
+            </div>
+            
+            <div class="mb-4">
+                <label class="block text-gray-700 text-sm font-bold mb-2" for="cardTagsInput">
+                    Tags (comma-separated)
+                </label>
+                <input type="text" id="cardTagsInput" placeholder="ai, ml, research" 
+                    class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline">
+            </div>
+            
+            <div class="mb-4">
+                <label class="block text-gray-700 text-sm font-bold mb-2" for="cardDueDateInput">
+                    Due Date
+                </label>
+                <input type="date" id="cardDueDateInput" 
+                    class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline">
+            </div>
+            
+            <div class="flex justify-between">
+                <button id="saveCardButton" class="bg-big-man-green text-white py-2 px-4 rounded">
+                    Save Card
+                </button>
+                <button id="deleteCardButton" class="bg-big-man-red text-white py-2 px-4 rounded">
+                    Delete Card
+                </button>
+                <button id="cancelCardButton" class="bg-gray-300 text-gray-700 py-2 px-4 rounded">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="index.js"></script>
+    <script>
+        let draggedCard = null;
+        let currentEditMode = 'add'; // 'add' or 'edit'
+
+        // Modal functions
+        function openCardModal(mode = 'add') {
+            currentEditMode = mode;
+            const modalTitle = document.getElementById('modalTitle');
+            
+            // Reset form
+            document.getElementById('cardIdInput').value = '';
+            document.getElementById('cardCurrentColumn').value = 'backlog';
+            document.getElementById('cardTitleInput').value = '';
+            document.getElementById('cardDescriptionInput').value = '';
+            document.getElementById('cardPriorityInput').value = 'medium';
+            document.getElementById('cardTagsInput').value = '';
+            document.getElementById('cardDueDateInput').value = '';
+
+            // Set modal title
+            modalTitle.textContent = mode === 'add' ? 'Add New Card' : 'Edit Card';
+            
+            // Show modal
+            const cardModal = document.getElementById('cardModal');
+            cardModal.classList.remove('hidden');
+            cardModal.classList.add('flex');
+        }
+
+        function closeCardModal() {
+            const cardModal = document.getElementById('cardModal');
+            cardModal.classList.remove('flex');
+            cardModal.classList.add('hidden');
+        }
+
+        function openCardEditModal(card, column) {
+            currentEditMode = 'edit';
+            // Populate modal with card details
+            document.getElementById('cardIdInput').value = card.id;
+            document.getElementById('cardCurrentColumn').value = column;
+            document.getElementById('cardTitleInput').value = card.title;
+            document.getElementById('cardDescriptionInput').value = card.description || '';
+            document.getElementById('cardPriorityInput').value = card.priority;
+            document.getElementById('cardTagsInput').value = card.tags ? card.tags.join(', ') : '';
+            document.getElementById('cardDueDateInput').value = card.dueDate || '';
+            
+            // Change modal title
+            const modalTitle = document.getElementById('modalTitle');
+            modalTitle.textContent = 'Edit Card';
+            
+            // Show modal
+            const cardModal = document.getElementById('cardModal');
+            cardModal.classList.remove('hidden');
+            cardModal.classList.add('flex');
+        }
+
+        function saveCard() {
+            const cardId = document.getElementById('cardIdInput').value;
+            const currentColumn = document.getElementById('cardCurrentColumn').value;
+            const title = document.getElementById('cardTitleInput').value;
+            const description = document.getElementById('cardDescriptionInput').value;
+            const priority = document.getElementById('cardPriorityInput').value;
+            const tags = document.getElementById('cardTagsInput').value
+                .split(',')
+                .map(tag => tag.trim())
+                .filter(tag => tag !== '');
+            const dueDate = document.getElementById('cardDueDateInput').value;
+
+            if (currentEditMode === 'add') {
+                // Add new card
+                theBigManKanban.addCard({ 
+                    title, 
+                    description, 
+                    priority, 
+                    tags,
+                    dueDate 
+                });
+            } else {
+                // Update existing card
+                theBigManKanban.updateCard(parseInt(cardId), { 
+                    title, 
+                    description, 
+                    priority, 
+                    tags,
+                    dueDate
+                });
+            }
+            
+            // Re-render the board
+            renderBoard();
+            
+            // Close the modal
+            closeCardModal();
+        }
+
+        function deleteCard() {
+            const cardId = document.getElementById('cardIdInput').value;
+            
+            if (cardId) {
+                // Delete the card
+                theBigManKanban.deleteCard(parseInt(cardId));
+                
+                // Re-render the board
+                renderBoard();
+                
+                // Close the modal
+                closeCardModal();
+            }
+        }
+
+        // Event Listeners
+        document.addEventListener('DOMContentLoaded', () => {
+            // Add Card Button
+            document.getElementById('addCardButton').addEventListener('click', () => openCardModal('add'));
+            
+            // Save Card Button
+            document.getElementById('saveCardButton').addEventListener('click', saveCard);
+            
+            // Delete Card Button
+            document.getElementById('deleteCardButton').addEventListener('click', deleteCard);
+            
+            // Cancel Card Button
+            document.getElementById('cancelCardButton').addEventListener('click', closeCardModal);
+        });
+
+        // Rest of the script remains the same as in previous implementation
+        function renderBoard() {
+            const columns = ['backlog', 'todo', 'in-progress', 'done'];
+            columns.forEach(column => {
+                const columnElement = document.getElementById(column);
+                const cardContainer = columnElement.querySelector('.card-container');
+                
+                // Clear existing cards
+                cardContainer.innerHTML = '';
+
+                // Render cards for this column
+                theBigManKanban.columns[column].forEach(card => {
+                    const cardElement = createCardElement(card, column);
+                    cardContainer.appendChild(cardElement);
+                });
+            });
+        }
+
+        function createCardElement(card, column) {
+            const cardElement = document.createElement('div');
+            cardElement.classList.add(
+                'card', 
+                'bg-white', 
+                'rounded-lg', 
+                'p-4', 
+                'shadow-md', 
+                'cursor-move',
+                `priority-${card.priority}`
+            );
+            cardElement.setAttribute('draggable', true);
+            cardElement.dataset.cardId = card.id;
+            cardElement.dataset.column = column;
+            
+            // Title and description
+            cardElement.innerHTML = `
+                <div class="flex justify-between items-start">
+                    <h3 class="font-bold text-lg mb-2">${card.title}</h3>
+                    <span class="text-xs text-gray-500 font-semibold uppercase">${card.priority}</span>
+                </div>
+                <p class="text-gray-600 mb-2">${card.description || ''}</p>
+            `;
+
+            // Tags
+            if (card.tags && card.tags.length > 0) {
+                const tagsContainer = document.createElement('div');
+                tagsContainer.classList.add('tags-container', 'mb-2');
+                card.tags.forEach(tag => {
+                    const tagElement = document.createElement('span');
+                    tagElement.classList.add('tag');
+                    tagElement.textContent = tag;
+                    tagsContainer.appendChild(tagElement);
+                });
+                cardElement.appendChild(tagsContainer);
+            }
+
+            // Due date
+            if (card.dueDate) {
+                const dueDateElement = document.createElement('div');
+                dueDateElement.classList.add('text-xs', 'text-gray-500');
+                const formattedDate = new Date(card.dueDate).toLocaleDateString();
+                dueDateElement.textContent = `Due: ${formattedDate}`;
+                cardElement.appendChild(dueDateElement);
+            }
+
+            // Drag events
+            cardElement.addEventListener('dragstart', dragStart);
+            cardElement.addEventListener('dragend', dragEnd);
+            cardElement.addEventListener('click', () => openCardEditModal(card, column));
+            
+            return cardElement;
+        }
+
+        function dragStart(e) {
+            draggedCard = e.target;
+            e.target.classList.add('dragging');
+            e.dataTransfer.setData('text/plain', ''); // Required for Firefox
+        }
+
+        function dragEnd(e) {
+            e.target.classList.remove('dragging');
+        }
+
+        function allowDrop(e) {
+            e.preventDefault();
+        }
+
+        function drop(e) {
+            e.preventDefault();
+            if (!draggedCard) return;
+
+            // Find the closest column container
+            const columnContainer = e.target.closest('.column-container');
+            if (!columnContainer) return;
+
+            // Get the card's current and new column
+            const cardId = parseInt(draggedCard.dataset.cardId);
+            const fromColumn = draggedCard.dataset.column;
+            const toColumn = columnContainer.id;
+
+            // Skip if dropping in the same column
+            if (fromColumn === toColumn) return;
+
+            try {
+                // Move the card in the data store
+                theBigManKanban.moveCard(cardId, fromColumn, toColumn);
+
+                // Re-render the board to reflect changes
+                renderBoard();
+            } catch (error) {
+                console.error('Error moving card:', error);
+            }
+
+            draggedCard = null;
+        }
+
+        // Initialize the board on page load
+        renderBoard();
+    </script>
+</body>
+</html>
